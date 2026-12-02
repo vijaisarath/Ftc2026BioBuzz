@@ -94,7 +94,9 @@ public class ManualDrive extends LinearOpMode {
         myRobot.motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
         // Wait for the game to start (driver presses PLAY)
-        boolean previousB = false;
+        boolean ShooterOn = false;
+        boolean ShooterGood = false;
+
         waitForStart();
         runtime.reset();
 
@@ -126,25 +128,29 @@ public class ManualDrive extends LinearOpMode {
                 start++;
             }
 
-            if (gamepad1.x) {
-                myRobot.armmotor.setPower(0.5);
-                sleep(950);
-                myRobot.armmotor.setPower(0);
-                myRobot.rgbLight.setPosition(myRobot.BLUE);
-            } else if (gamepad1.y) {
-                myRobot.armmotor.setPower(-0.5);
-                sleep(950);
-                myRobot.armmotor.setPower(0);
-                myRobot.rgbLight.setPosition(myRobot.OFF);
-            }
+//            if (gamepad1.x) {
+//                myRobot.armmotor.setPower(0.5);
+//                sleep(950);
+//                myRobot.armmotor.setPower(0);
+//                myRobot.rgbLight.setPosition(myRobot.BLUE);
+//            } else if (gamepad1.y) {
+//                myRobot.armmotor.setPower(-0.5);
+//                sleep(950);
+//                myRobot.armmotor.setPower(0);
+//                myRobot.rgbLight.setPosition(myRobot.OFF);
+//            }
 
             if (gamepad1.dpad_up) {
-                myRobot.clawServo.setPosition(1.0);
-                myRobot.rgbLight.setPosition(myRobot.ORANGE);
+//                myRobot.clawServo.setPosition(1.0);
+//                myRobot.rgbLight.setPosition(myRobot.ORANGE);
+               myRobot.SHOOTER_TARGET_RPM = Range.clip(myRobot.SHOOTER_TARGET_RPM + 2, 1500, 4000);
 
             } else if (gamepad1.dpad_down) {
-                myRobot.clawServo.setPosition(0.0);
-                myRobot.rgbLight.setPosition(myRobot.OFF);
+                myRobot.SHOOTER_TARGET_RPM = Range.clip(myRobot.SHOOTER_TARGET_RPM - 2, 1500, 4000);
+
+
+//                myRobot.clawServo.setPosition(0.0);
+//                myRobot.rgbLight.setPosition(myRobot.OFF);
 
             }
 
@@ -175,39 +181,57 @@ public class ManualDrive extends LinearOpMode {
 
             // ON/OFF intake wheel
             if (gamepad2.a) {
-                myRobot.shooterMotor.setVelocity(myRobot.SHOOTER_targetVelocity);
-                myRobot.rgbLight.setPosition(myRobot.GREEN);
+ //               myRobot.shooterMotor.setVelocity(myRobot.SHOOTER_targetVelocity);
+                myRobot.shooterMotor.setVelocity(myRobot.SHOOTER_TARGET_RPM * myRobot.SHOOTER_TICKS_PER_REV / 60.0);
+//                myRobot.rgbLight.setPosition(myRobot.GREEN);
+                ShooterOn = true;
             } else if (gamepad2.b) {
+                ShooterOn = false;
                 myRobot.shooterMotor.setVelocity(0);
                 myRobot.rgbLight.setPosition(myRobot.OFF);
             }
 
+            if(ShooterOn) {
+                if (myRobot.shooterMotor.getVelocity() > 1190 && myRobot.shooterMotor.getVelocity() < 1320) {
+                    myRobot.rgbLight.setPosition(myRobot.GREEN);
+                    ShooterGood = true;
+                } else {
+                    myRobot.rgbLight.setPosition(myRobot.RED);
+                    ShooterGood = false;
+                }
+            }
+
             if(gamepad2.dpad_up){
                 myRobot.rgbLight.setPosition(myRobot.ORANGE);
-                myRobot.pusher_srv.setPower(-1.0);
+                sleep(800);
+                myRobot.flyWheelmotor.setPower(0.25);
+//                myRobot.pusher_srv.setPower(-0.2);
             } else if (gamepad2.dpad_down) {
-                myRobot.pusher_srv.setPower(0.0);
+                myRobot.flyWheelmotor.setPower(0);
+//                myRobot.pusher_srv.setPower(0.0);
                 myRobot.rgbLight.setPosition(myRobot.OFF);
             }
 
             if (gamepad2.right_trigger > 0.1) {
-                pulsePusher(4,400);
-                myRobot.pusher_srv.setPower(0);
+                myRobot.flyWheelmotor.setPower(-0.5);
+                sleep(600);
+                myRobot.flyWheelmotor.setPower(0.3);
+                sleep(300);
+                myRobot.flyWheelmotor.setPower(0);
             }
 
             telemetry.addData("FL | FR", "%.3f | %.3f", FL, FR);
             telemetry.addData("BL | BR", "%.3f | %.3f", BL, BR);
 
-            telemetry.addData("Ball Shooter", "%.3f -> %.3f", myRobot.SHOOTER_TARGET_RPM, (myRobot.shooterMotor.getVelocity() * 60.0  / myRobot.SHOOTER_TICKS_PER_REV));
-
             telemetry.addData("============","");
             telemetry.addData("Intake motor", "%.3f", myRobot.intakeMotor.getPower());
-            telemetry.addData("Servo Push", "%.3f", myRobot.pusher_srv.getPower());
-            telemetry.addData("Servo Intake", "%.3f", myRobot.leftIntake_srv.getPower());
+            telemetry.addData("Pusher Servo", "%.3f", myRobot.pusher_srv.getPower());
+            telemetry.addData("Intake Servo", "%.3f", myRobot.leftIntake_srv.getPower());
+            telemetry.addData("Ball Shooter", "%.3f -> %.3f", myRobot.SHOOTER_TARGET_RPM, (myRobot.shooterMotor.getVelocity() * 60.0  / myRobot.SHOOTER_TICKS_PER_REV));
+            telemetry.addData("Ball Shooter Targ Vel", "%.3f", myRobot.shooterMotor.getVelocity()); //1360
 
             telemetry.addData("============","");
-
-            telemetry.addData("Armmotor", "%.3f", myRobot.armmotor.getPower());
+            telemetry.addData("Armmotor", "%.3f", myRobot.flyWheelmotor.getPower());
             telemetry.addData("Claw pos", "%.3f", myRobot.clawServo.getPosition());
             telemetry.addData("Arm pos", "%.3f", myRobot.armServo.getPosition());
             telemetry.addData("Arm C->T position: ", "%4d -> %4d", myRobot.motor.getCurrentPosition(), myRobot.motor.getTargetPosition());

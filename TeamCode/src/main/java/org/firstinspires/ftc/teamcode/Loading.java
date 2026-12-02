@@ -6,9 +6,20 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-@Autonomous(name = "Garden", group = "Linear Opmode")
+import android.util.Size;
+
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
+import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
+
+import java.util.List;
+import java.util.Locale;
+
+@Autonomous(name = "Loading", group = "Linear Opmode")
 //@Disabled
-public class AutoRedGarden extends LinearOpMode{
+public class Loading extends LinearOpMode {
 
     /* Declare OpMode members. */
     private ElapsedTime runtime = new ElapsedTime();
@@ -27,6 +38,14 @@ public class AutoRedGarden extends LinearOpMode{
     static final double COUNTS_PER_INCH = (COUNTS_PER_MOTOR_REV * DRIVE_GEAR_REDUCTION) /
             (WHEEL_DIAMETER_INCHES * 3.1415);
 
+    //Camera
+    private AprilTagProcessor aprilTag;
+    private VisionPortal visionPortal;
+
+    private String detectedCluster = "NONE";
+    private boolean blueClusterFound = false;
+    private boolean scorableCell = false;
+    private ElapsedTime timer = new ElapsedTime();
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -46,7 +65,7 @@ public class AutoRedGarden extends LinearOpMode{
         BR = 0;
 
         // Send telemetry message to indicate successful Encoder reset
-        telemetry.addData("Red1", "Starting at %7d : %7d : %7d : %7d",
+        telemetry.addData("BlueL", "Starting at %7d : %7d : %7d : %7d",
                 myRobot.frontLeftMotor.getCurrentPosition(),
                 myRobot.frontRightMotor.getCurrentPosition(),
                 myRobot.backLeftMotor.getCurrentPosition(),
@@ -54,22 +73,81 @@ public class AutoRedGarden extends LinearOpMode{
         );
         telemetry.update();
 
+        initAprilTag();
+
+        while (!isStarted() && !isStopRequested()) {
+            detectAprilTagCluster();
+            sleep(20);
+        }
+
+        if (isStopRequested()) {
+            visionPortal.close();
+            return;
+        }
+
         // Wait for the game to start (driver presses PLAY)
         waitForStart();
         runtime.reset();
 
-        moveFront(0.4,2.00f);
-        sleep(800);
+        moveFront(0.4, 0.25f);
+        boolean tagFound = false;
 
-        shooterMotorON(1500);
-        sleep(8000);
-        shooterMotorOFF();
+        while (timer.seconds() < 17 && !tagFound) {
+            telemetry.addLine("Waiting for Barcode detection! " + timer.seconds());
+            telemetry.update();
 
-        moveFront(0.4,7.50f);
-        moveLeft(0.4,25.0f);
-        moveFront(0.6,85.0f);
-        moveLeft(0.4,15.0f);
-        rotateClockWise(0.6,20.0f);
+            List<AprilTagDetection> detections = aprilTag.getDetections();
+
+            for (AprilTagDetection detection : detections) {
+
+                // Check whether this detection is a cluster
+                if (detection instanceof AprilTagClusterDetection) {
+
+                    AprilTagClusterDetection cluster = (AprilTagClusterDetection) detection;
+                    String name = cluster.metadata.name.toLowerCase(Locale.US);
+                    String shortName = cluster.metadata.shortName.toLowerCase(Locale.US);
+
+                    telemetry.addData("Cluster Name", name);
+                    telemetry.addData("Short Name", shortName);
+                    telemetry.addData("X", cluster.ftcPose.x);
+                    telemetry.addData("Y", cluster.ftcPose.y);
+                    telemetry.addData("Yaw", cluster.ftcPose.yaw);
+                    telemetry.addData("Camera-to-Tag Distance", "%.1f inches", cluster.ftcPose.range);
+                    telemetry.addData("Visible Cluster %", cluster.percentClusterFound);
+
+                    // Identify Blue Audience-side cluster
+                    boolean isBlue = !name.isEmpty(); //name.contains("blue") || shortName.contains("blue");
+
+                    boolean isAudience = !name.isEmpty(); //name.contains("audience") || shortName.contains("aud");
+
+                    if (isBlue && isAudience) {
+                        tagFound = true;
+                        break;
+                    }
+                }
+            }
+        }
+        visionPortal.close();
+
+        if (tagFound) {
+            myRobot.rgbLight.setPosition(myRobot.GREEN);
+            telemetry.addLine("BLUE AUDIENCE CELL DETECTED!");
+            telemetry.addLine("SHOOTER MOTOR STARTING");
+            telemetry.update();
+            shooterMotorON(1500);
+            sleep(5000);
+            shooterMotorOFF();
+        } else {
+            myRobot.rgbLight.setPosition(myRobot.RED);
+            telemetry.addLine("NOOO BLUE AUDIENCE CELL DETECTED!");
+            telemetry.update();
+        }
+
+        // moveBack(0.2, 2.0f);// for testing
+
+        moveFront(0.4, 7.50f);
+        moveRight(0.4, 45.0f);
+        rotateClockWise(0.6, 25.0f);
 
         stopRobot();
         idle();
@@ -81,10 +159,104 @@ public class AutoRedGarden extends LinearOpMode{
             idle();
         }
         if (isStopRequested()) {
+            visionPortal.close();
             stopRobot();
+            return;
         }
     }
 
+    private void initAprilTag() {
+
+        aprilTag = new AprilTagProcessor.Builder()
+                .setLensIntrinsics(
+                        545.584,
+                        545.584,
+                        350.588,
+                        223.15
+                )
+                .build();
+
+        aprilTag.setDecimation(1);
+
+        VisionPortal.Builder builder = new VisionPortal.Builder();
+
+        builder.setCamera(hardwareMap.get(WebcamName.class, "Webcam"));
+
+        builder.setCameraResolution(new Size(640, 480));
+
+        builder.setStreamFormat(VisionPortal.StreamFormat.MJPEG);
+
+        builder.addProcessor(aprilTag);
+
+        visionPortal = builder.build();
+    }
+
+    private void detectAprilTagCluster() {
+
+        detectedCluster = "NONE";
+        blueClusterFound = false;
+        scorableCell = false;
+
+        List<AprilTagDetection> detections =
+                aprilTag.getDetections();
+
+        for (AprilTagDetection detection : detections) {
+
+            if (detection instanceof AprilTagClusterDetection) {
+
+                AprilTagClusterDetection cluster =
+                        (AprilTagClusterDetection) detection;
+
+                String clusterName = cluster.metadata.name;
+
+                telemetry.addData("Cluster", clusterName);
+
+                telemetry.addData(
+                        "Visible Tags",
+                        "%.1f%%",
+                        cluster.percentClusterFound * 100
+                );
+//
+//                telemetry.addData(
+//                        "Range",
+//                        "%.1f inches",
+//                        cluster.ftcPose.range
+//                );
+//
+//                telemetry.addData(
+//                        "Bearing",
+//                        "%.1f degrees",
+//                        cluster.ftcPose.bearing
+//                );
+//
+//                telemetry.addData(
+//                        "Roll",
+//                        "%.1f degrees",
+//                        cluster.ftcPose.roll
+//                );
+
+                if (!clusterName.isEmpty()) {
+
+                    blueClusterFound = true;
+                    detectedCluster = clusterName;
+
+                    // A scorable cell is normally right-side up
+                    scorableCell = Math.abs(cluster.ftcPose.roll) < 90;
+                }
+            }
+        }
+
+        telemetry.addData(
+                "Blue Cluster Found",
+                blueClusterFound
+        );
+
+        telemetry.addData(
+                "Scorable Cell",
+                scorableCell
+        );
+        telemetry.update();
+    }
 
     private void intakeClockwise() {
         myRobot.intakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -100,9 +272,9 @@ public class AutoRedGarden extends LinearOpMode{
         myRobot.intakeMotor.setPower(0);
     }
 
+
     private void shooterMotorON(long sec) {
-        myRobot.rgbLight.setPosition(myRobot.GREEN);
-        myRobot.shooterMotor.setVelocity(myRobot.SHOOTER_targetVelocity);
+        myRobot.shooterMotor.setVelocity(myRobot.SHOOTER_targetVelocity_AUTO);
         sleep(sec);
         pulsePusher(6,500);
         sendTelemetryData("ShooterMotorRightON");
@@ -110,13 +282,25 @@ public class AutoRedGarden extends LinearOpMode{
 
     public void pulsePusher(int cycles, long delayMs) {
         for (int i = 0; i < cycles; i++) {
-            myRobot.pusher_srv.setPower(myRobot.PUSHERSRV_MAX_AUTO);
-            sleep(delayMs+300);
-            myRobot.pusher_srv.setPower(1.0);
-            sleep(delayMs);
+            myRobot.flyWheelmotor.setPower(-myRobot.PUSHERSRV_MAX_AUTO);
+            sleep(delayMs + 500);
+            myRobot.flyWheelmotor.setPower(0.3);
+            sleep(delayMs + 200);
+            myRobot.flyWheelmotor.setPower(0);
+            sleep(100);
         }
-        myRobot.pusher_srv.setPower(myRobot.PUSHERSRV_MAX_AUTO);
     }
+
+//    public void pulsePusher(int cycles, long delayMs) {
+//        for (int i = 0; i < cycles; i++) {
+//            myRobot.pusher_srv.setPower(-myRobot.PUSHERSRV_MAX_AUTO);
+//            sleep(delayMs + 500);
+//            myRobot.pusher_srv.setPower(0.3);
+//            sleep(delayMs + 200);
+//            myRobot.pusher_srv.setPower(0);
+//            sleep(100);
+//        }
+//    }
 
     private void shooterMotorOFF() {
         myRobot.shooterMotor.setVelocity(0);
@@ -149,7 +333,6 @@ public class AutoRedGarden extends LinearOpMode{
     }
 
     private void moveFront(double power, float distanceInInch) {
-        myRobot.rgbLight.setPosition(myRobot.GREEN);
         int distTick = (int) (distanceInInch * COUNTS_PER_INCH);
         FL = BL = FR = BR = distTick;
         setTargetToMotors(power, "moveFront");
@@ -295,13 +478,12 @@ public class AutoRedGarden extends LinearOpMode{
         telemetry.addData("Intake Pwr :", myRobot.intakeMotor.getPower());
         telemetry.addData("Intake Dir :", myRobot.intakeMotor.getDirection());
 
-        telemetry.addData("Shooter Pwr R | L :", "%f3 | %f3 ", myRobot.rightIntake_srv.getPower(), myRobot.leftIntake_srv.getPower());
+        telemetry.addData("Shooter Pwr R | L :", "%.3f | %.3f ", myRobot.rightIntake_srv.getPower(), myRobot.leftIntake_srv.getPower());
         telemetry.addData("Shooter R Dir :", myRobot.pusher_srv.getDirection());
         telemetry.addData("Shooter L Dir :", myRobot.shooterMotor.getDirection());
 
-        telemetry.addData("Ball Shooter", "%.3f -> %.3f", myRobot.SHOOTER_TARGET_RPM, (myRobot.shooterMotor.getVelocity() * 60.0  / myRobot.SHOOTER_TICKS_PER_REV));
+        telemetry.addData("Ball Shooter", "%.3f -> %.3f", myRobot.SHOOTER_TARGET_RPM, (myRobot.shooterMotor.getVelocity() * 60.0 / myRobot.SHOOTER_TICKS_PER_REV));
 
         telemetry.update();
     }
-
 }

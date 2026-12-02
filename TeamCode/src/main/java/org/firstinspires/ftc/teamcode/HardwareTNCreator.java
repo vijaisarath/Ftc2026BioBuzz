@@ -68,7 +68,7 @@ public class HardwareTNCreator {
     public IMU imu;
     GoBildaPinpointDriver odo;
 
-    public DcMotor armmotor = null;
+    public DcMotor flyWheelmotor = null;
     public DcMotor motor = null;
 
     public Servo armServo = null;
@@ -95,29 +95,30 @@ public class HardwareTNCreator {
 
     public final double SHOOTER_MAX_MANUAL = 0.8;
     public final double SHOOTER_MAX_AUTO = 0.6;
-    public final double PUSHERSRV_MAX_AUTO = -0.95;
+    public final double PUSHERSRV_MAX_AUTO = 0.20;
     public final double SHOOTER_TICKS_PER_REV = 28.0;
-    public final double SHOOTER_TARGET_RPM = 2610;
+    public double SHOOTER_TARGET_RPM = 2780;//2570; //2610
 
     public final double SHOOTER_targetVelocity =  SHOOTER_TARGET_RPM * SHOOTER_TICKS_PER_REV / 60.0;
     public final double SHOOTER_TARGET_RPM_AUTO = 2720;
 
     public final double SHOOTER_targetVelocity_AUTO =  SHOOTER_TARGET_RPM_AUTO * SHOOTER_TICKS_PER_REV / 60.0;
 
-    static final double P = 1.70;
     /*
     Shoot:
     Slow recovery after each ball: increase P by 10%.
     Oscillating or overshooting RPM: reduce P by 10%.
      */
-    static final double I = 0.4;
-    //If you still have persistent speed error after tuning F and P, experiment with a small I value.
-    static final double D = 0.0;
-    static final double F = 9.350;
+    static final double P = 0.34;//21.50;
+    static final double I = 0.015;//0.21;
+    static final double D = 0.001;
+    static final double F = 11.950;
     /*
     Empty rotate:
     Actual RPM consistently below target: increase F slightly.
     Actual RPM consistently above target: decrease F slightly.
+    If you still have persistent speed error after tuning F and P, experiment with a small I value.
+
      */
 
     public  final double OFF    = 0.000;
@@ -181,7 +182,7 @@ public class HardwareTNCreator {
         rightIntake_srv = hardwareMap.crservo.get("rintake_srv");
         pusher_srv = hardwareMap.crservo.get("push_srv");
 
-        armmotor = hardwareMap.dcMotor.get("arm_motor");
+        flyWheelmotor = hardwareMap.dcMotor.get("arm_motor");
         motor = hardwareMap.dcMotor.get("arm_ang_motor");
 
         armServo = hardwareMap.servo.get("arm_srv");
